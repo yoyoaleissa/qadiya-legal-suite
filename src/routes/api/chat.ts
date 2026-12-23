@@ -3,9 +3,18 @@ import { createFileRoute } from "@tanstack/react-router";
 type ChatMessage = { role: "user" | "assistant"; content: string };
 type ChatBody = { messages?: ChatMessage[]; lang?: "en" | "ar" };
 
-async function buildFirmContext(): Promise<string> {
+/** Firm data for the assistant, read with the signed-in user's session. */
+async function buildFirmContext(token: string): Promise<string> {
   try {
-    const { supabaseAdmin: supabase } = await import("@/integrations/supabase/client.server");
+    const { createClient } = await import("@supabase/supabase-js");
+    const supabase = createClient(
+      process.env.SUPABASE_URL!,
+      process.env.SUPABASE_PUBLISHABLE_KEY!,
+      {
+        global: { headers: { Authorization: `Bearer ${token}` } },
+        auth: { storage: undefined, persistSession: false, autoRefreshToken: false },
+      },
+    );
 
     const [{ data: cases }, { data: clients }, { data: hearings }, { data: tasks }] =
       await Promise.all([
@@ -123,7 +132,7 @@ export const Route = createFileRoute("/api/chat")({
           .slice(-16)
           .map((m) => ({ role: m.role, content: m.content.slice(0, 8000) }));
 
-        const context = await buildFirmContext();
+        const context = await buildFirmContext(token);
 
         const lastUser = [...trimmed].reverse().find((m) => m.role === "user");
         const knowledge = lastUser ? await retrieveKnowledge(lastUser.content) : "";
